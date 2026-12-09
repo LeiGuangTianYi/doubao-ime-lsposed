@@ -16,7 +16,11 @@ import java.util.Map;
 public final class KeyHintsOverlay {
 
     private static final float BASE_W = 1080f;
-    private static final float BASE_H = 791f;
+
+    // 四行键位相对键盘视图高度的比例（1080x791 与 1200x874 实测基本一致）。
+    private static final float ROW1_TOP = 0.223f;
+    private static final float ROW2_TOP = 0.416f;
+    private static final float ROW3_TOP = 0.616f;
 
     private static final Paint PAINT = new Paint(Paint.ANTI_ALIAS_FLAG);
 
@@ -34,8 +38,8 @@ public final class KeyHintsOverlay {
         if (w <= 0 || h <= 0) {
             return;
         }
-        // 只画标准 26 键高度；九宫格/手写等布局不显示，避免错位。
-        if (Math.abs(h - BASE_H) > 40) {
+        // 只画竖屏标准键盘高度；横屏/九宫格/手写等布局不显示，避免错位。
+        if (h < 700 || h > 1000) {
             return;
         }
         Context ctx = host.getContext();
@@ -44,22 +48,21 @@ public final class KeyHintsOverlay {
             return; // 九宫格/手写等非 26 键布局不画提示
         }
         float sw = w / BASE_W;
-        float dy = h - BASE_H;
         PAINT.setTextSize(24f * sw);
-        drawRow(canvas, map, "QWERTYUIOP", ModuleHook.ROW1_X0, ModuleHook.ROW1_Y[0], sw, dy);
-        drawRow(canvas, map, "ASDFGHJKL", ModuleHook.ROW2_X0, ModuleHook.ROW2_Y[0], sw, dy);
-        drawRow(canvas, map, "ZXCVBNM", ModuleHook.ROW3_X0, ModuleHook.ROW3_Y[0], sw, dy);
+        drawRow(canvas, map, "QWERTYUIOP", ModuleHook.ROW1_X0, ROW1_TOP * h, sw);
+        drawRow(canvas, map, "ASDFGHJKL", ModuleHook.ROW2_X0, ROW2_TOP * h, sw);
+        drawRow(canvas, map, "ZXCVBNM", ModuleHook.ROW3_X0, ROW3_TOP * h, sw);
     }
 
     private static void drawRow(Canvas canvas, Map<Character, String> map, String letters,
-                                float x0, float top, float sw, float dy) {
+                                float x0, float top, float sw) {
         for (int i = 0; i < letters.length(); i++) {
             String sym = map.get(letters.charAt(i));
             if (sym == null || sym.isEmpty()) {
                 continue;
             }
             float cx = (x0 + i * ModuleHook.PITCH) * sw;
-            float baseline = (top + dy) + 34f * sw;
+            float baseline = top + 34f * sw;
             canvas.drawText(sym, cx + 38f * sw, baseline, PAINT);
         }
     }

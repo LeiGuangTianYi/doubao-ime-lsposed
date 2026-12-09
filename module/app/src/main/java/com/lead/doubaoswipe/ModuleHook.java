@@ -72,6 +72,7 @@ public class ModuleHook implements IXposedHookLoadPackage {
     private static volatile boolean sModeEnglish;
     private static volatile boolean sMode26 = true;
     private static volatile long sModeTs;
+    private static volatile long sHintLogTs;
     private static Gesture sGesture;
     private static Runnable sHideTask;
 
@@ -176,22 +177,39 @@ public class ModuleHook implements IXposedHookLoadPackage {
             return;
         }
         sModeTs = now;
-        if (sModeClass == null) {
-            sModeName = "PY26";
-        } else {
-            try {
-                Object o = XposedHelpers.callStaticMethod(sModeClass, "f");
-                if (o instanceof Enum) {
-                    sModeName = ((Enum<?>) o).name();
-                } else {
-                    sModeName = String.valueOf(o);
+
+        // 优先用 native 的真实状态：IsEnglishKeyboard() 反映“当前是否英文键盘”。
+        // 注意 ya.a.f() 返回的是设置里的默认输入方式（切到英文后仍是 PY26），不能用来判断。
+        boolean en = false;
+        boolean nativeOk = false;
+        try {
+            if (sKJniClass != null) {
+                Object jni = XposedHelpers.callStaticMethod(sKJniClass, "getKeyboardJni");
+                if (jni != null) {
+                    Object v = XposedHelpers.callMethod(jni, "IsEnglishKeyboard");
+                    if (v instanceof Boolean) {
+                        en = (Boolean) v;
+                        nativeOk = true;
+                    }
                 }
-            } catch (Throwable t) {
-                sModeName = "PY26";
             }
+        } catch (Throwable ignored) {
         }
-        sModeEnglish = "ENGLISH26".equals(sModeName);
-        sMode26 = sModeEnglish || "PY26".equals(sModeName);
+        sModeEnglish = en;
+        sMode26 = true;
+
+        try {
+            if (sModeClass != null) {
+                Object o = XposedHelpers.callStaticMethod(sModeClass, "f");
+                sModeName = (o instanceof Enum) ? ((Enum<?>) o).name() : String.valueOf(o);
+            }
+        } catch (Throwable t) {
+            sModeName = "?";
+        }
+        if (!nativeOk) {
+            sModeEnglish = "ENGLISH26".equals(sModeName);
+            sMode26 = sModeEnglish || "PY26".equals(sModeName);
+        }
     }
 
     // ------------------------- 触摸处理 -------------------------
@@ -236,7 +254,7 @@ public class ModuleHook implements IXposedHookLoadPackage {
             XposedBridge.log(TAG + ": DOWN x=" + x + " y=" + y
                     + " view=" + view.getWidth() + "x" + view.getHeight()
                     + " loc=" + locOf(view)
-                    + " mode=" + sModeName
+                    + " mode=" + sModeName + " en=" + sModeEnglish
                     + " key=" + (key == 0 ? "-" : String.valueOf(key)) + " sym=" + sym);
             return;
         }
@@ -300,24 +318,28 @@ public class ModuleHook implements IXposedHookLoadPackage {
             return 0;
         }
         float px = x * (BASE_W / w);
-        // 键盘行是从视图底部往上排的：视图变高（例如上方出现工具栏/候选区）时行整体下移同样的量。
-        float dy = h - BASE_H;
+        // 不同机型/输入状态下（候选条、语音条、深色主题等）键盘总高会变，但四行键位的相对高度
+        // 基本稳定（1080x791 与 1200x874 实测都落在同一组比例内），因此按高度比例分行。
+        float fy = y / h;
+        if (fy < 0.21f || fy > 0.80f) {
+            return 0;
+        }
 
-        if (y >= ROW1_Y[0] + dy && y <= ROW1_Y[1] + dy) {
+        if (fy < 0.395f) {
             int i = Math.round((px - ROW1_X0) / PITCH);
             if (i >= 0 && i < ROW1.length()) {
                 return ROW1.charAt(i);
             }
             return 0;
         }
-        if (y >= ROW2_Y[0] + dy && y <= ROW2_Y[1] + dy) {
+        if (fy < 0.597f) {
             int i = Math.round((px - ROW2_X0) / PITCH);
             if (i >= 0 && i < ROW2.length()) {
                 return ROW2.charAt(i);
             }
             return 0;
         }
-        if (y >= ROW3_Y[0] + dy && y <= ROW3_Y[1] + dy) {
+        if (fy <= 0.796f) {
             if (px < ROW3_LEFT || px > ROW3_RIGHT) {
                 return 0;
             }
@@ -375,11 +397,18 @@ public class ModuleHook implements IXposedHookLoadPackage {
 
     static Map<Character, String> hintMap(Context ctx) {
         refreshMode();
-        if (!sMode26) {
-            return null;
+        Map<Character, String> m = null;
+        if (sMode26) {
+            Cfg cfg = loadCfg(ctx);
+            m = sModeEnglish ? cfg.en : cfg.zh;
         }
-        Cfg cfg = loadCfg(ctx);
-        return sModeEnglish ? cfg.en : cfg.zh;
+        long now = SystemClock.elapsedRealtime();
+        if (now - sHintLogTs > 1000) {
+            sHintLogTs = now;
+            XposedBridge.log(TAG + ": hintMap en=" + sModeEnglish + " mode=" + sModeName
+                    + " size=" + (m == null ? 0 : m.size()));
+        }
+        return m;
     }
 
     private static Cfg loadCfg(Context ctx) {
