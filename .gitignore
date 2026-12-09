@@ -1,0 +1,23 @@
+# 构建产物
+**/build/
+**/.gradle/
+local.properties
+*.idsig
+*.ap_
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# 反编译 / 调试中间产物（不纳入仓库）
+apktool_out/
+jadx_out/
+assets_extract/
+device_prefs/
+*.log
+build_err.txt
+lc.txt
+
+# 调试截图与 UI dump（开发过程文件）
+*.xml.bak
