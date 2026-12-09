@@ -144,7 +144,7 @@ public class MainActivity extends Activity {
         root.addView(restoreAll);
 
         TextView footer = new TextView(this);
-        footer.setText("作者：雷光天翼 ｜ 豆包输入法上滑符号模块 v0.4");
+        footer.setText("作者：雷光天翼 ｜ 豆包输入法上滑符号模块 v0.6");
         footer.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
         footer.setTextColor(0xFF9E9E9E);
         footer.setGravity(Gravity.CENTER);
